@@ -154,22 +154,14 @@ def main():
     print("ok  right sequence accepted")
 
     # Re-enrolment from a signed-in browser, as the account console starts it. The session cookie alone must never
-    # reach the tap page. The action's maximum authentication age is zero, but Keycloak counts the age in whole
-    # seconds: within the second of a login it does not ask for a fresh one, so the action runs on the cookie and the
-    # possession gate refuses it. Which of the two happens first depends on the clock, so accept either; a moment
-    # later, Keycloak must ask for the possession factor again.
+    # reach the tap page: Keycloak asks for the possession factor again, even within the second of the login (see
+    # PixelFactorEnrolAction.getMaxAuthAge). Refusal by the possession gate would be safe but means that check failed.
     url, page = browser.start_login({"kc_action": "pixel-factor-enrol"})
     if 'id="pf-stage"' in page:
         fail("re-enrolment reached the tap page on the session cookie alone")
     if "error=access_denied" in url:
-        print("ok  re-enrolment straight after login refused by the possession gate")
-    elif 'name="otp"' in page:
-        print("ok  re-enrolment straight after login asks for the one-time code")
-    else:
-        fail(f"re-enrolment straight after login was neither refused nor sent to the one-time code: ended at {url}")
-    time.sleep(2)
-    _, page = browser.start_login({"kc_action": "pixel-factor-enrol"})
-    expect(page, 'name="otp"', "re-enrolment a moment later asks for the one-time code first")
+        fail("re-enrolment straight after login ran on the session cookie; only the possession gate refused it")
+    expect(page, 'name="otp"', "re-enrolment straight after login asks for the one-time code first")
 
 
 if __name__ == "__main__":

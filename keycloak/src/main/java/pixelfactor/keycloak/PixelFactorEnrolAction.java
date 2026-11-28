@@ -41,12 +41,15 @@ public final class PixelFactorEnrolAction implements RequiredActionProvider {
     }
 
     /**
-     * Zero, whatever the realm configures: started from the account console, Keycloak makes the user log in afresh,
-     * so the possession factor succeeds in the session the gate checks.
+     * Minus one, whatever the realm configures: started from the account console, Keycloak makes the user log in
+     * afresh, so the possession factor succeeds in the session the gate checks.
+     *
+     * <p>Not zero: Keycloak re-authenticates when {@code authTime + maxAge < now}, in whole seconds, so zero lets a
+     * request in the same second as the login run on the session cookie, leaving the gate as the only check.
      */
     @Override
     public int getMaxAuthAge(KeycloakSession session) {
-        return 0;
+        return -1;
     }
 
     @Override
