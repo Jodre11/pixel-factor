@@ -131,7 +131,7 @@ Forms                       ALTERNATIVE
 
 ## Enrolment
 
-Run as a required action, either for a user who has never enrolled (set by `configuredFor`) or on request: the user from the account console, or an admin. It starts with the possession gate, so it cannot run on a username alone. Re-enrolment from the account console is an application-initiated action: the action sets a maximum authentication age of zero, so Keycloak makes the user log in afresh and the possession factor succeeds in the same session the gate checks. A session resumed from a cookie has no possession `SUCCESS`, so it does not pass; the demo smoke test checks this.
+Run as a required action, either for a user who has never enrolled (set by `configuredFor`) or on request: the user from the account console, or an admin. It starts with the possession gate, so it cannot run on a username alone. Re-enrolment from the account console is an application-initiated action: the action sets a maximum authentication age of zero, so Keycloak makes the user log in afresh and the possession factor succeeds in the same session the gate checks. Keycloak counts that age in whole seconds, so within the second of a login it does not ask for a fresh one: the action runs on the session cookie. A session resumed from a cookie has no possession `SUCCESS`, so the gate refuses it: Keycloak logs a `CUSTOM_REQUIRED_ACTION_ERROR` (`rejected_by_user`) and returns `error=access_denied` to the application. The demo smoke test checks both: straight after a login, either outcome; two seconds later, a fresh login.
 
 1. The possession gate.
 2. `POST /v1/challenge`, as at login. Show the image.
@@ -195,7 +195,7 @@ New Makefile targets, all running Maven inside the pinned container:
 | `demo` | Build the jar and the service image, start the compose stack, print the login URL and the OTP secret. |
 | `demo-tunnel` | As `demo`, plus a public HTTPS address through a Cloudflare quick tunnel and a random admin password. |
 | `demo-stop` | Stop the stack started by either, and delete its data. |
-| `demo-smoke` | Start the stack on a free port; check that Keycloak loaded the providers and imported the realm; from inside the network, drive the service calls the plugin uses (challenge, staged enrolment, confirmation, verify, delete); check the demo image's aspect; then log in through Keycloak's own pages with a generated one-time code: enrol, confirm, fail with a wrong sequence, succeed with the right one, and check that re-enrolment asks for a fresh login; then the browser smoke test below; stop it. |
+| `demo-smoke` | Start the stack on a free port; check that Keycloak loaded the providers and imported the realm; from inside the network, drive the service calls the plugin uses (challenge, staged enrolment, confirmation, verify, delete); check the demo image's aspect; then log in through Keycloak's own pages with a generated one-time code: enrol, confirm, fail with a wrong sequence, succeed with the right one, and check that re-enrolment never reaches the tap page on the session cookie (refused by the possession gate within the second of a login, a fresh login after it); then the browser smoke test below; stop it. |
 
 `make check` stays Rust-only and offline. Maven needs the network the first time it fetches Keycloak's jars, which would break that promise; the plugin targets are separate, and CI runs `plugin-check` and `demo-smoke` on every pull request. Dependabot gains the `maven` and `docker-compose` ecosystems, and `docker` and `pip` for the browser smoke test's image.
 
