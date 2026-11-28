@@ -1,6 +1,7 @@
 package pixelfactor.keycloak;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -152,6 +153,8 @@ class PixelFactorEnrolActionTest {
 
     @Test
     void anApplicationInitiatedActionAlwaysNeedsAFreshLogin() {
-        assertEquals(0, action.getMaxAuthAge(null));
+        // Keycloak's test in OIDCLoginProtocol.isReAuthRequiredForKcAction, at the second of the login itself.
+        long now = 1_800_000_000L;
+        assertTrue(now + action.getMaxAuthAge(null) < now);
     }
 }
