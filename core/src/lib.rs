@@ -562,7 +562,8 @@ fn kdf_error(e: impl std::fmt::Display) -> Error {
 
 /// Argon2id's working memory, wiped on drop. The `argon2` crate frees its own
 /// allocation unwiped, and that memory yields the stretched value (spec
-/// section 19). Fallible, so an oversized `kdf` in a record is an error.
+/// section 19). A refused reservation is an error, but an overcommitting
+/// system grants an oversized one and fails while it is filled (issue #48).
 fn argon2_memory(params: &Params) -> Result<Zeroizing<Vec<Block>>, Error> {
     let count = params.block_count();
     let mut blocks = Zeroizing::new(Vec::new());
