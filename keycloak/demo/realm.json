@@ -83,6 +83,9 @@
       "emailVerified": true,
       "firstName": "Demo",
       "lastName": "User",
+      "realmRoles": [
+        "default-roles-demo"
+      ],
       "requiredActions": [
         "pixel-factor-enrol"
       ],
@@ -102,6 +105,9 @@
       "emailVerified": true,
       "firstName": "Browser",
       "lastName": "Test",
+      "realmRoles": [
+        "default-roles-demo"
+      ],
       "requiredActions": [
         "pixel-factor-enrol"
       ],
