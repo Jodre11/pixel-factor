@@ -19,8 +19,8 @@ PF_DEV_PEPPER_HEX ?= 6465762d6f6e6c792d7065707065722d6e6f742d666f722d70726f64756
 # overwrite each other's image. Characters a tag cannot hold become '-'.
 IMAGE ?= pixel-factor-service:$(shell basename "$(CURDIR)" | tr -c 'A-Za-z0-9_.\n-' '-' | cut -c1-128)
 # Maven for the Keycloak plugin, run in a container pinned by digest so no JDK is needed on the host. The volume
-# caches downloaded jars between runs.
-MAVEN_IMAGE ?= maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320
+# caches downloaded jars between runs. The digest is maven:3-eclipse-temurin-21; scripts/demo-smoke.sh pins the same.
+MAVEN_IMAGE ?= maven@sha256:af3a049b2808ffaeccd31e2c2eba0d47776468d1e4f2fd6c1f9fd2f89aabf602
 MAVEN = docker run --rm -v "$(CURDIR)/keycloak:/src" -v pixel-factor-m2:/root/.m2 -w /src $(MAVEN_IMAGE) mvn -B -q
 
 .PHONY: help setup tools-deep check check-changed fmt fmt-check lint test doc \
