@@ -298,9 +298,9 @@ pub fn enrol(
     pepper: &dyn PepperProvider,
 ) -> Result<Enrolment, Error> {
     let mut salt = [0u8; 16];
-    getrandom::fill(&mut salt).map_err(|e| Error::Kdf(e.to_string()))?;
+    getrandom::fill(&mut salt).map_err(kdf_error)?;
     let mut fill = [0u8; ENC_OFFSETS_LEN];
-    getrandom::fill(&mut fill).map_err(|e| Error::Kdf(e.to_string()))?;
+    getrandom::fill(&mut fill).map_err(kdf_error)?;
     enrol_deterministic(taps, image_id, policy, pepper, salt, fill)
 }
 
@@ -554,15 +554,19 @@ fn offset_keystream(
     Ok([k0, k1, k2, k3])
 }
 
+/// A failure of Argon2id, of its memory allocation or of the system's
+/// randomness. None depends on the taps.
+fn kdf_error(e: impl std::fmt::Display) -> Error {
+    Error::Kdf(e.to_string())
+}
+
 /// Argon2id's working memory, wiped on drop. The `argon2` crate frees its own
 /// allocation unwiped, and that memory yields the stretched value (spec
 /// section 19). Fallible, so an oversized `kdf` in a record is an error.
 fn argon2_memory(params: &Params) -> Result<Zeroizing<Vec<Block>>, Error> {
     let count = params.block_count();
     let mut blocks = Zeroizing::new(Vec::new());
-    blocks
-        .try_reserve_exact(count)
-        .map_err(|e| Error::Kdf(e.to_string()))?;
+    blocks.try_reserve_exact(count).map_err(kdf_error)?;
     blocks.resize(count, Block::default());
     Ok(blocks)
 }
@@ -581,13 +585,12 @@ fn compute_verifier(
     password.extend_from_slice(ctx);
     push_indices(&mut password, indices);
 
-    let params =
-        Params::new(kdf.m_kib, kdf.t, kdf.p, Some(32)).map_err(|e| Error::Kdf(e.to_string()))?;
+    let params = Params::new(kdf.m_kib, kdf.t, kdf.p, Some(32)).map_err(kdf_error)?;
     let mut memory = argon2_memory(&params)?;
     let mut stretched = [0u8; 32];
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into_with_memory(&password, salt, &mut stretched, memory.as_mut_slice())
-        .map_err(|e| Error::Kdf(e.to_string()))?;
+        .map_err(kdf_error)?;
 
     let mut msg = secret_buffer(DOMAIN_FINAL.len() + 1 + stretched.len());
     msg.extend_from_slice(DOMAIN_FINAL);
