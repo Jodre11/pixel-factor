@@ -101,6 +101,8 @@ def submit(page: Page):
 def signed_in(page: Page, step: str):
     page.wait_for_url(re.compile(r"/realms/demo/account/"), timeout=30_000)
     expect(page.locator("#pf-stage")).to_have_count(0)
+    # The account console renders only if the user may call its API: an imported user gets no roles unless given them.
+    expect(page.get_by_role("heading", name="Personal info")).to_be_visible(timeout=30_000)
     print(f"ok  {step}")
 
 
