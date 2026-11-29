@@ -88,6 +88,7 @@ If a gate blocks a change you believe is right, fix the code or raise it. Do not
 | `keycloak/` | Keycloak plugin `pixel-factor-keycloak`, Java and Maven. Glue only: no cryptography or geometry. See `docs/keycloak.md`. |
 | `keycloak/demo/` | The Docker Compose demo: realm import, the login and browser smoke tests, the tunnel overlay and the demo image's drawing script. |
 | `docs/keycloak.md` | Plugin design, configuration and demo. |
+| `docs/DEMO.md` | Walkthrough for trying the demo by hand, and fixes for common problems. |
 | `scripts/` | Check scripts used by the Makefile, the hook and CI. |
 
 ## Vocabulary
