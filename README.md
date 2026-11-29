@@ -47,6 +47,8 @@ make check    # format, lint, tests, docs
 
 The Rust toolchain is pinned in `rust-toolchain.toml` and installed by rustup on first use. `make help` lists every command.
 
+To try signing in by hand, in a local Keycloak with Docker, follow [docs/DEMO.md](docs/DEMO.md).
+
 ## Layout
 
 | Path | What |
