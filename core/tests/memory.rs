@@ -56,6 +56,10 @@ struct Inspecting;
 
 // SAFETY: every call is passed straight to `System`. The only addition reads
 // the buffer being freed, which is still allocated and `layout.size()` long.
+// Part of it may never have been written (a `Vec`'s unused capacity), which
+// Rust counts as uninitialised: there is no sound way to inspect such bytes,
+// and this is accepted for a test. The bytes are whatever `System` left there,
+// so the worst case is a false alarm from stale memory, never a missed leak.
 unsafe impl GlobalAlloc for Inspecting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: forwarded unchanged.
