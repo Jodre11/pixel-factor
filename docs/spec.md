@@ -251,7 +251,7 @@ Rejected for now: loading Rust into Keycloak's JVM (JNI or a Java WASM runtime).
 
 ## 17. Build order and status
 
-1. Rust core library, with test vectors. DONE: `pixel-factor-core` v0.1. Example, property and known-answer tests, fuzzing and mutation testing. Unaudited.
+1. Rust core library, with test vectors. DONE: `pixel-factor-core` v0.1. Example, property and known-answer tests, fuzzing and mutation testing. Derived secrets wiped from memory (section 19). Unaudited.
 2. Rust HTTP service. DONE: `pixel-factor-service`, axum and SQLite, with lockout and a container image. See `service.md`.
 3. Keycloak authenticator plugin: first working demo, Keycloak in Docker. DONE: `pixel-factor-keycloak` and `make demo`. The tap step runs only after the possession factor (section 16). See `keycloak.md`.
 4. OIDC host reusing the same service, for Entra ID external MFA and Okta's IdP authenticator, subject to how each classifies the factor type. BLOCKED: neither accepts a knowledge factor as a second factor (checked 28 November 2026).
@@ -305,7 +305,7 @@ Rules, all in the core:
 
 Not wiped, by decision: fixed-size values on the stack. Rust does not stop the compiler leaving copies in registers or spilled stack slots, so a wipe there cannot be relied on or tested. Every such value is also built into a heap buffer that rule 1 covers.
 
-Known limits. The implementation moves these into the threat model.
+Known limits, also in the threat model:
 
 - The raw request body, held by the HTTP stack and the kernel's socket buffers, is not wiped, and it holds the taps. The service wipes nothing itself: its parsed copies of the taps would add nothing while the body leaks.
 - With a KMS, every HMAC message, including the index encodings and the stretched value, passes through the KMS client and its TLS buffers, which the core cannot wipe. The KMS itself sees those messages, so it learns the cell indices of all but the last tap; issue #46 proposes salting and hashing each message first. A `PepperProvider` implementation should wipe any copies it owns, and its documentation says so.

@@ -14,6 +14,7 @@ The unit of deployment is the container image built by `make image` from the `Do
 - Configuration is entirely environment variables (see [service.md](service.md#configuration)). Supply `PF_API_TOKEN` and the pepper from a secret store, never in the image or a committed file.
 - Stops cleanly on SIGTERM: it finishes requests in flight and exits.
 - Reachable only from the identity system that calls it, on an internal network. It is not meant to face the internet.
+- Its memory kept private. The core wipes what it derives from the taps, but the request body, which holds them, is not wiped (spec section 19). On the host: no swap for the container, core dumps off (`ulimit -c 0`, or the runtime's equivalent), and no ptrace access, so no debugger or other process can attach.
 
 To run the image locally with development settings and drive it end to end:
 
