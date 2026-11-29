@@ -13,7 +13,6 @@ Status: built; `make demo` runs it. This is step 3 of the build order in [spec.m
 - Production packaging: a KMS pepper, mutual TLS between Keycloak and the service, high availability. The service does not have these yet either.
 - Deleting the service record when a Keycloak user is deleted. Removing the credential deletes it; a deleted user leaves a record keyed by an opaque id. Planned with the production work.
 - A curated image library. The demo ships one generated image.
-- A browser-driven end-to-end test. Planned as the next step; see "Testing".
 
 ## Delivery
 
