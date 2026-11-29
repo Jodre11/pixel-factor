@@ -1,7 +1,7 @@
 use pixel_factor_core::geometry::{hex_round, Lattice, Point};
 use pixel_factor_core::{
     enrol, enrol_deterministic, verify, Error, KdfParams, Policy, Record, StaticPepper, Warning,
-    ENC_OFFSETS_LEN,
+    ENC_OFFSETS_LEN, MAX_KDF,
 };
 
 const ASPECT: f64 = 0.75;
@@ -730,4 +730,74 @@ fn points_exactly_four_r_apart_do_not_warn() {
             second: 2
         }]
     );
+}
+
+#[test]
+fn kdf_cost_is_bounded() {
+    assert_eq!(
+        MAX_KDF,
+        KdfParams {
+            m_kib: 1024 * 1024,
+            t: 16,
+            p: 16,
+        }
+    );
+    assert!(MAX_KDF.within_max());
+    assert!(Policy::standard(ASPECT).kdf.within_max());
+    let over = [
+        KdfParams {
+            m_kib: MAX_KDF.m_kib + 1,
+            ..MAX_KDF
+        },
+        KdfParams {
+            t: MAX_KDF.t + 1,
+            ..MAX_KDF
+        },
+        KdfParams {
+            p: MAX_KDF.p + 1,
+            ..MAX_KDF
+        },
+    ];
+    for kdf in over {
+        assert!(!kdf.within_max(), "{kdf:?}");
+    }
+
+    // A record over the ceiling is refused before any Argon2id work, so a
+    // tampered one cannot exhaust memory or time.
+    let good = enrol(&five(), "img-1", &test_policy(), &pepper())
+        .unwrap()
+        .record;
+    let huge = KdfParams {
+        m_kib: u32::MAX,
+        t: u32::MAX,
+        p: u32::MAX,
+    };
+    for kdf in [over[0], over[1], over[2], huge] {
+        let mut r = good.clone();
+        r.kdf = kdf;
+        assert_eq!(
+            verify(&five(), &r, &pepper()),
+            Err(Error::InvalidRecord("kdf above MAX_KDF"))
+        );
+        let policy = Policy {
+            kdf,
+            ..test_policy()
+        };
+        assert_eq!(
+            enrol(&five(), "i", &policy, &pepper()).unwrap_err(),
+            Error::InvalidPolicy("kdf above MAX_KDF")
+        );
+    }
+
+    // The iteration and parallelism ceilings themselves are cheap at small memory.
+    let at_limit = Policy {
+        kdf: KdfParams {
+            m_kib: 8 * MAX_KDF.p,
+            t: MAX_KDF.t,
+            p: MAX_KDF.p,
+        },
+        ..test_policy()
+    };
+    let record = enrol(&five(), "i", &at_limit, &pepper()).unwrap().record;
+    assert_eq!(verify(&five(), &record, &pepper()), Ok(true));
 }
