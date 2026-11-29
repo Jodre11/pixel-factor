@@ -154,9 +154,20 @@ impl App {
     /// cost than the service's own. The service writes every record at its own
     /// cost, so a higher one was tampered with, and could otherwise make each
     /// sign-in use up to `MAX_KDF` (1 GiB) instead of what the service is sized for.
-    fn verify_record(&self, taps: &[Point], record: &Record) -> Result<bool, CoreError> {
+    fn verify_record(
+        &self,
+        user_id: &str,
+        taps: &[Point],
+        record: &Record,
+    ) -> Result<bool, CoreError> {
         let (kdf, own) = (record.kdf, self.kdf);
         if kdf.m_kib > own.m_kib || kdf.t > own.t || kdf.p > own.p {
+            tracing::warn!(
+                user_id = ?user_id,
+                record_kdf = ?kdf,
+                service_kdf = ?own,
+                "record costlier than the service"
+            );
             return Err(CoreError::InvalidRecord("kdf above the service's"));
         }
         verify(taps, record, self.pepper.as_ref())
@@ -419,10 +430,10 @@ fn confirm_blocking(app: &App, user_id: &str, taps: &[Point]) -> Result<bool, Ap
         tracing::info!(user_id = ?user_id, outcome = "none_pending", "enrolment confirmation");
         return Ok(false);
     };
-    let matched = match app.verify_record(taps, &record) {
+    let matched = match app.verify_record(user_id, taps, &record) {
         Ok(matched) => matched,
         Err(e) => {
-            // A pepper failure says nothing about the taps: give the attempt back.
+            // An error says nothing about the taps: give the attempt back.
             lock(&app.store)?.release_pending(user_id, &claim)?;
             return Err(e.into());
         }
@@ -508,7 +519,7 @@ fn verify_blocking(app: &App, user_id: &str, taps: &[Point]) -> Result<VerifyAns
         (record, attempt)
     };
     let matched = match &record {
-        Some(record) => app.verify_record(taps, record)?,
+        Some(record) => app.verify_record(user_id, taps, record)?,
         None => {
             app.verify_decoy(user_id, taps)?;
             false

@@ -54,6 +54,7 @@ In the image, logs are JSON, one object per line, on stderr (`PF_LOG_FORMAT=json
 | `verified` | info | `user_id`, `outcome` (`match`, `no_match`, `locked`), `failures`, `locked` | One verification. |
 | `deleted` | info | `user_id` | A user was removed. |
 | `internal error` | error | `error` | A request failed with a 500. The caller saw only "internal error". |
+| `record costlier than the service` | warn | `user_id`, `record_kdf`, `service_kdf` | A stored record asks for more Argon2id cost than the service runs with, so it is refused and that user cannot sign in. Either the database was tampered with, or the service's cost was lowered after the record was written: lowering it locks out every user enrolled at the higher cost until they re-enrol. |
 | `stopped` | info | | Clean shutdown. |
 | `failed to start` | error | `error` | Bad configuration or an unusable database. The process exits non-zero. |
 
