@@ -13,7 +13,7 @@ image="${1:?usage: scripts/demo-smoke.sh <service image>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 compose_file="$root/keycloak/demo/compose.yaml"
 project="pf-demo-smoke-$$"
-maven="maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+maven="maven@sha256:af3a049b2808ffaeccd31e2c2eba0d47776468d1e4f2fd6c1f9fd2f89aabf602"
 browser_image="pf-browser-smoke:$$"
 
 export PF_SERVICE_IMAGE="$image" PF_DEMO_PROJECT="$project" PF_DEMO_PUBLISH="127.0.0.1:"
