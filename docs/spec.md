@@ -1,6 +1,8 @@
-# Pixel Based Factor Verification: Spec v0.9
+# Pixel Based Factor Verification: Spec v0.10
 
 Status: draft, 2026-11-27. Core library built (v0.1, unaudited).
+
+Changes in v0.10: section 19 sets the rules for secrets in memory: what is wiped, when, and what cannot be. Open questions move to section 20.
 
 Changes in v0.9: the possession factor (passkey or TOTP) comes before the tap step, not after it, so only its holder can record a failed attempt and a stranger cannot use the lockout to keep a user out. A password is never the first step: password and taps are both knowledge factors.
 
@@ -277,10 +279,40 @@ Related prior art, checked 27 November 2026:
 
 This was a targeted lookup, not a formal clearance search.
 
-## 19. Open questions
+## 19. Secrets in memory
+
+Goal: once a request is over, the server's memory holds nothing that reveals the sequence or lets guesses be tested without the pepper. That covers a later read of freed memory, a heap dump or core file, and swap. It does not cover an attacker who can read memory while the request runs: they see the taps arrive.
+
+Secret while a request runs:
+
+- The taps, the snapped points, and the cell indices, including their encoding in every HMAC message and in the Argon2id password.
+- Decrypted offsets and the keystreams that decrypt them.
+- The stretched value, and Argon2id's working memory, from which it follows cheaply. With the record's public fields, the stretched value lets anyone test guesses offline at Argon2id's cost without the pepper. That is exactly what section 2 says a database alone must not allow.
+- The in-memory pepper key, and HMAC state keyed by it.
+
+Not secret: the record, the context, the salt and the verifier. They are stored anyway.
+
+Rules:
+
+1. A heap buffer that holds secret bytes is wiped before it is freed, on every path, errors included. The core owns these as `Zeroizing` buffers from the `zeroize` crate.
+2. Such a buffer is allocated at its final size, so it never grows. Growing a `Vec` frees the old buffer unwiped.
+3. The core supplies Argon2id's working memory and wipes it. The `argon2` crate's own allocation is freed without wiping, even with its `zeroize` feature, so `hash_password_into` is not used.
+4. The `zeroize` features of `argon2`, `hmac` and `sha2` are enabled, so their internal state is wiped when dropped.
+5. Fixed-size secrets on the stack, such as keystreams, the stretched value and indices, are wiped after last use. This is best effort: Rust does not stop the compiler leaving copies in registers or spilled stack slots.
+6. The public API and the record format do not change. The known-answer test must pass unchanged.
+7. The service keeps the taps it parses in a buffer sized for the most taps a request may carry, wiped on drop. A longer list grows by copying into a new wiped buffer, so the answer to an over-long list is unchanged. The development pepper is wiped on drop.
+
+Known limits, recorded in the threat model:
+
+- The raw request body, held by the HTTP stack and the kernel's socket buffers, is not wiped. Neither are TLS buffers, once there are any.
+- The Keycloak plugin runs on the JVM, where strings and form parameters cannot be wiped. It holds the taps field for one request only.
+- Swap and core dumps are the operator's to turn off. Locking pages in memory needs `unsafe` code, which the core forbids; it is not done.
+
+Tests: a test binary in each crate replaces the global allocator with one that checks every buffer as it is freed. With a known sequence, enrolment and verification must free no buffer that contains its index encoding, its stretched value or the pepper key, and every freed buffer of Argon2id's memory size must be all zeros. Removing any one wipe must fail a test, so mutation testing covers them. The known-answer test checks rule 6, and `make timing` measures the cost of wiping 64 MiB per call.
+
+## 20. Open questions
 
 - Hotspot mitigation beyond image vetting.
 - Which KMS for the first deployment.
 - Pepper rotation helper in the core.
-- Zeroising secrets in memory.
 - Independent security review before any real use.

@@ -62,7 +62,7 @@ All `/v1` endpoints take and return JSON and need `Authorization: Bearer <PF_API
 - **A shared API token** authenticates the caller. It is compared in constant time. Mutual TLS is the likely production answer.
 - **Bounded work.** Bodies over 16 KiB are refused, and a semaphore caps concurrent Argon2id runs, so a burst of requests cannot exhaust memory.
 - **Logs never hold taps, records or the pepper.** They hold the user id and the outcome. User ids with control characters are refused, and ids are logged escaped, so an id cannot forge a log line.
-- **SQLite through `rusqlite`,** one connection behind a mutex. Enough for one instance; a shared store is a later decision (spec section 19).
+- **SQLite through `rusqlite`,** one connection behind a mutex. Enough for one instance; a shared store is a later decision (spec section 20).
 
 ## Not yet
 
