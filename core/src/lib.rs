@@ -36,12 +36,13 @@
 
 pub mod geometry;
 
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 use geometry::{CellIndex, Lattice, Offset, Point, MAX_ASPECT};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -118,6 +119,9 @@ pub trait PepperProvider {
     /// The version new records should be written with.
     fn current_version(&self) -> u32;
     /// HMAC-SHA256 of `msg` under the pepper with the given version.
+    ///
+    /// `msg` is derived from the taps. An implementation should wipe any copy
+    /// of it that it makes, as the core wipes its own (spec section 19).
     fn hmac(&self, version: u32, msg: &[u8]) -> Result<[u8; 32], Error>;
 }
 
@@ -294,9 +298,9 @@ pub fn enrol(
     pepper: &dyn PepperProvider,
 ) -> Result<Enrolment, Error> {
     let mut salt = [0u8; 16];
-    getrandom::fill(&mut salt).map_err(|e| Error::Kdf(e.to_string()))?;
+    getrandom::fill(&mut salt).map_err(kdf_error)?;
     let mut fill = [0u8; ENC_OFFSETS_LEN];
-    getrandom::fill(&mut fill).map_err(|e| Error::Kdf(e.to_string()))?;
+    getrandom::fill(&mut fill).map_err(kdf_error)?;
     enrol_deterministic(taps, image_id, policy, pepper, salt, fill)
 }
 
@@ -331,9 +335,10 @@ pub fn enrol_deterministic(
     }
 
     // Snap revisits to the earlier point. `fresh` marks the taps that
-    // introduced a new point.
-    let mut points: Vec<Point> = Vec::with_capacity(taps.len());
-    let mut fresh: Vec<bool> = Vec::with_capacity(taps.len());
+    // introduced a new point. Both are secret: wiped on drop, and allocated
+    // at their final size so that no growth frees an unwiped copy.
+    let mut points: Zeroizing<Vec<Point>> = Zeroizing::new(Vec::with_capacity(taps.len()));
+    let mut fresh: Zeroizing<Vec<bool>> = Zeroizing::new(Vec::with_capacity(taps.len()));
     for (i, tap) in taps.iter().enumerate() {
         if let Some(previous) = points.last() {
             if tap.distance(previous) < 2.0 * lattice.circumradius() {
@@ -342,7 +347,7 @@ pub fn enrol_deterministic(
         }
         let revisited = points
             .iter()
-            .zip(&fresh)
+            .zip(fresh.iter())
             .find(|(p, is_fresh)| **is_fresh && lattice.within_tolerance(**p, *tap))
             .map(|(p, _)| *p);
         match revisited {
@@ -357,28 +362,27 @@ pub fn enrol_deterministic(
         }
     }
 
-    let distinct: Vec<(usize, Point)> = points
-        .iter()
-        .copied()
-        .enumerate()
-        .zip(&fresh)
-        .filter(|(_, is_fresh)| **is_fresh)
-        .map(|(indexed, _)| indexed)
-        .collect();
-    if distinct.len() < policy.min_distinct {
+    let distinct = fresh.iter().filter(|is_fresh| **is_fresh).count();
+    if distinct < policy.min_distinct {
         return Err(Error::TooFewDistinct {
             required: policy.min_distinct,
-            got: distinct.len(),
+            got: distinct,
         });
     }
 
+    // Pairs of distinct points, read straight from `points` and `fresh` so
+    // that no unwiped list of them is built.
     let mut warnings = Vec::new();
-    for (n, (i, a)) in distinct.iter().enumerate() {
-        for (j, b) in distinct.iter().skip(n.saturating_add(1)) {
-            if a.distance(b) < 4.0 * policy.r {
+    let tapped = || points.iter().zip(fresh.iter()).enumerate();
+    for (i, (a, a_fresh)) in tapped() {
+        if !*a_fresh {
+            continue;
+        }
+        for (j, (b, b_fresh)) in tapped().skip(i.saturating_add(1)) {
+            if *b_fresh && a.distance(b) < 4.0 * policy.r {
                 warnings.push(Warning::PointsClose {
-                    first: *i,
-                    second: *j,
+                    first: i,
+                    second: j,
                 });
             }
         }
@@ -386,10 +390,10 @@ pub fn enrol_deterministic(
 
     let pepper_version = pepper.current_version();
     let ctx = context(image_id, policy.r, policy.aspect);
-    let mut indices: Vec<CellIndex> = Vec::with_capacity(points.len());
+    let mut indices: Zeroizing<Vec<CellIndex>> = Zeroizing::new(Vec::with_capacity(points.len()));
     let mut first_offset = [0u8; 4];
     let mut enc_offsets = Vec::with_capacity(ENC_OFFSETS_LEN);
-    for p in &points {
+    for p in points.iter() {
         let (index, offset) = lattice.split(*p);
         if indices.is_empty() {
             first_offset = offset.to_bytes();
@@ -451,7 +455,7 @@ pub fn verify(taps: &[Point], record: &Record, pepper: &dyn PepperProvider) -> R
 
     let ctx = record.context();
     let mut encrypted = record.enc_offsets.as_chunks::<4>().0.iter();
-    let mut indices: Vec<CellIndex> = Vec::with_capacity(taps.len());
+    let mut indices: Zeroizing<Vec<CellIndex>> = Zeroizing::new(Vec::with_capacity(taps.len()));
     for tap in taps {
         let offset = if indices.is_empty() {
             Offset::from_bytes(record.first_offset)
@@ -503,15 +507,24 @@ fn context(image_id: &str, r: f64, aspect: f64) -> Vec<u8> {
     out
 }
 
-/// A count byte, then each index. Callers cap the count at [`MAX_TAPS`], so
-/// it always fits.
-fn encode_indices(indices: &[CellIndex]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(indices.len().saturating_mul(8).saturating_add(1));
+/// An empty buffer for secret bytes, wiped on drop. `len` must be the final
+/// length: growing past it would free an unwiped copy.
+fn secret_buffer(len: usize) -> Zeroizing<Vec<u8>> {
+    Zeroizing::new(Vec::with_capacity(len))
+}
+
+/// Length of [`push_indices`]'s output for `count` indices.
+fn indices_len(count: usize) -> usize {
+    count.saturating_mul(8).saturating_add(1)
+}
+
+/// Append a count byte, then each index. Callers cap the count at
+/// [`MAX_TAPS`], so it always fits.
+fn push_indices(out: &mut Vec<u8>, indices: &[CellIndex]) {
     out.push(u8::try_from(indices.len()).unwrap_or(u8::MAX));
     for i in indices {
         out.extend_from_slice(&i.encode());
     }
-    out
 }
 
 fn xor4(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
@@ -529,14 +542,33 @@ fn offset_keystream(
     ctx: &[u8],
     earlier: &[CellIndex],
 ) -> Result<[u8; 4], Error> {
-    let mut msg = Vec::new();
+    let mut msg = secret_buffer(
+        DOMAIN_OFFSET.len() + 1 + salt.len() + ctx.len() + indices_len(earlier.len()),
+    );
     msg.extend_from_slice(DOMAIN_OFFSET);
     msg.push(0);
     msg.extend_from_slice(salt);
     msg.extend_from_slice(ctx);
-    msg.extend_from_slice(&encode_indices(earlier));
+    push_indices(&mut msg, earlier);
     let [k0, k1, k2, k3, ..] = pepper.hmac(pepper_version, &msg)?;
     Ok([k0, k1, k2, k3])
+}
+
+/// A failure of Argon2id, of its memory allocation or of the system's
+/// randomness. None depends on the taps.
+fn kdf_error(e: impl std::fmt::Display) -> Error {
+    Error::Kdf(e.to_string())
+}
+
+/// Argon2id's working memory, wiped on drop. The `argon2` crate frees its own
+/// allocation unwiped, and that memory yields the stretched value (spec
+/// section 19). Fallible, so an oversized `kdf` in a record is an error.
+fn argon2_memory(params: &Params) -> Result<Zeroizing<Vec<Block>>, Error> {
+    let count = params.block_count();
+    let mut blocks = Zeroizing::new(Vec::new());
+    blocks.try_reserve_exact(count).map_err(kdf_error)?;
+    blocks.resize(count, Block::default());
+    Ok(blocks)
 }
 
 fn compute_verifier(
@@ -547,20 +579,20 @@ fn compute_verifier(
     kdf: &KdfParams,
     indices: &[CellIndex],
 ) -> Result<[u8; 32], Error> {
-    let mut password = Vec::new();
+    let mut password = secret_buffer(DOMAIN_KDF.len() + 1 + ctx.len() + indices_len(indices.len()));
     password.extend_from_slice(DOMAIN_KDF);
     password.push(0);
     password.extend_from_slice(ctx);
-    password.extend_from_slice(&encode_indices(indices));
+    push_indices(&mut password, indices);
 
-    let params =
-        Params::new(kdf.m_kib, kdf.t, kdf.p, Some(32)).map_err(|e| Error::Kdf(e.to_string()))?;
+    let params = Params::new(kdf.m_kib, kdf.t, kdf.p, Some(32)).map_err(kdf_error)?;
+    let mut memory = argon2_memory(&params)?;
     let mut stretched = [0u8; 32];
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(&password, salt, &mut stretched)
-        .map_err(|e| Error::Kdf(e.to_string()))?;
+        .hash_password_into_with_memory(&password, salt, &mut stretched, memory.as_mut_slice())
+        .map_err(kdf_error)?;
 
-    let mut msg = Vec::new();
+    let mut msg = secret_buffer(DOMAIN_FINAL.len() + 1 + stretched.len());
     msg.extend_from_slice(DOMAIN_FINAL);
     msg.push(0);
     msg.extend_from_slice(&stretched);

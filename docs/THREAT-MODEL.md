@@ -42,6 +42,7 @@ Client (tap page)  --taps, in width units-->  Service (core)  --HMAC request--> 
 | The tap count is hidden | Every record holds 31 offset slots, with random fill after the last tap. Verification tries the submitted count in full whatever the enrolled one, so neither the record nor timing shows it. Only the documented minimum is public. |
 | A record cannot be moved to another image or tolerance | The image id, r and aspect are bound into every key and the verifier. |
 | Pepper rotation | Each record names the pepper version it uses. |
+| Derived secrets are wiped | Every heap buffer the core fills from the taps, Argon2id's working memory included, is wiped before it is freed, on error paths too. A test with a checking allocator enforces it. |
 
 ## Known limits
 
@@ -49,6 +50,8 @@ Client (tap page)  --taps, in width units-->  Service (core)  --HMAC request--> 
 - **The first offset is in the clear.** It shows where the first point sits within its cell, never which cell.
 - **Hotspots are estimated, not measured.** No user study has been run.
 - **Lockout can be used to keep a user out.** Failures are remembered for a day, so once a lock expires one wrong try renews it. Anyone who knows a username and can reach the tap step can keep that user locked with about 24 requests a day. Per-source throttling does not stop this; the defence is to place the tap step after the possession factor (see below).
+- **Memory holds the taps while a request runs, and the request body afterwards.** The core wipes what it derives from the taps (indices, keystreams, the Argon2id memory and the stretched value) before freeing it. But the HTTP stack frees the request body, which holds the taps, without wiping it, and the JVM cannot wipe the plugin's copy. Values on the stack are not wiped. See spec section 19.
+- **The KMS sees the cell indices.** Each keystream message holds the indices of the earlier taps, so the KMS, its client and anything logging its requests learn all but the last. Issue #46 proposes hashing each message with the salt first.
 - **Unaudited.** No independent cryptographic review has been done.
 
 ## What the operator must provide
@@ -61,13 +64,14 @@ The core cannot enforce these. An integration that skips one loses the protectio
 - A possession factor alongside this one. It is a knowledge factor, not a sole factor.
 - That possession factor checked first, before the tap step. Only someone who has passed it can then record a failure, so a stranger with a username cannot lock its owner out. A password does not serve: it is a second knowledge factor, so it neither makes the sign-in two-factor nor belongs in a flow the taps replace it in.
 - A reset path that proves identity another way before re-enrolment.
+- The service's memory kept private: no swap, core dumps off and no ptrace access (see [OPERATIONS.md](OPERATIONS.md#deploy)).
+- A KMS trusted with the cell indices and not logging request contents, until issue #46 is resolved.
 
 ## Not addressed
 
 - **Shoulder surfing and recording.** Anyone who sees the taps learns the sequence, as with a PIN.
 - **Smudge marks** on a touchscreen may hint at tapped points.
 - **A compromised client or device.** Malware that reads the taps reads the secret.
-- **Memory disclosure on the server.** Secrets are not yet zeroised in memory. Spec section 19 sets the rules for doing so, and their limits.
 - **Side channels beyond the constant-time comparison** have not been analysed.
 
 ## Reporting

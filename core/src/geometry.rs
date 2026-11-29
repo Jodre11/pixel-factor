@@ -8,6 +8,8 @@
 //! Hexagon centres form a lattice with basis vectors
 //! a1 = (sqrt(3) s, 0) and a2 = (sqrt(3) s / 2, 1.5 s).
 
+use zeroize::Zeroize;
+
 /// sqrt(3) to full f64 precision.
 pub const SQRT3: f64 = 1.732_050_807_568_877_2;
 
@@ -43,6 +45,14 @@ impl Point {
     /// Straight-line distance to `other`, in units of image width.
     pub fn distance(&self, other: &Point) -> f64 {
         ((self.x - other.x).powi(2) + (self.y - other.y).powi(2)).sqrt()
+    }
+}
+
+/// Lets a buffer of points be wiped before it is freed.
+impl Zeroize for Point {
+    fn zeroize(&mut self) {
+        self.x.zeroize();
+        self.y.zeroize();
     }
 }
 
@@ -177,6 +187,14 @@ impl CellIndex {
         let [q0, q1, q2, q3] = self.q.to_be_bytes();
         let [t0, t1, t2, t3] = self.t.to_be_bytes();
         [q0, q1, q2, q3, t0, t1, t2, t3]
+    }
+}
+
+/// Lets a buffer of indices be wiped before it is freed.
+impl Zeroize for CellIndex {
+    fn zeroize(&mut self) {
+        self.q.zeroize();
+        self.t.zeroize();
     }
 }
 

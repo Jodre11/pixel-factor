@@ -70,6 +70,7 @@ If a gate blocks a change you believe is right, fix the code or raise it. Do not
 | `core/src/lib.rs` | `enrol`, `verify`, `Record`, `Policy`, `PepperProvider`. |
 | `core/tests/core.rs` | Example-based tests. |
 | `core/tests/properties.rs` | Property tests. |
+| `core/tests/memory.rs` | Checks that nothing derived from the taps is freed unwiped. Replaces the global allocator, so it runs without the test harness. |
 | `service/` | HTTP service `pixel-factor-service`: axum and SQLite around the core. See `docs/service.md`. |
 | `docs/service.md` | Service configuration, API and decisions. |
 | `docs/OPERATIONS.md` | Deploying the service, its version, health, logs and alerts. |
@@ -116,6 +117,7 @@ Coordinates are in units of image width, never pixels: x runs 0 to 1, y runs 0 t
 
 - **Never add an integrity check to stored offsets.** A wrongly decrypted offset must look plausible. Any error or validation there lets an attacker test taps one at a time.
 - **Never hash or check points individually.** One verifier covers the whole sequence. No per-tap feedback, anywhere.
+- **Secret buffers are `Zeroizing` and allocated at their final size.** Anything built from the taps (indices, HMAC messages, the Argon2id password and memory) is wiped on drop, and must never grow: a growing `Vec` frees an unwiped copy. `core/tests/memory.rs` fails if one is missed. See spec section 19.
 - **Never reveal the tap count.** Not in the record (offsets are padded to a fixed length with random fill), not in a response, not in a log, not in timing. Only the documented minimum is public.
 - **`verify` returns `Ok(false)` for anything wrong with the taps.** `Err` is only for a malformed record or a pepper failure. Keep it that way.
 - **The KAT locks the format.** If `known_answer_vector` fails, you changed the record format. Do not regenerate `kat2.json` to make it pass unless the format change is intended, in which case bump `RECORD_VERSION` too.

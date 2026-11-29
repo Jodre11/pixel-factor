@@ -7,9 +7,12 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Jodre11/pixel-factor"
 
 [dependencies]
-argon2 = "0.6"
-hmac = "0.13"
-sha2 = "0.11"
+argon2 = { version = "0.6", features = ["zeroize"] }
+# Listed only to enable its feature: argon2's own `zeroize` does not pass it on.
+blake2 = { version = "0.11", default-features = false, features = ["zeroize"] }
+hmac = { version = "0.13", features = ["zeroize"] }
+sha2 = { version = "0.11", features = ["zeroize"] }
+zeroize = "1.9"
 subtle = "2"
 getrandom = "0.4"
 serde = { version = "1", features = ["derive"] }
@@ -18,3 +21,8 @@ hex = { version = "0.4", features = ["serde"] }
 [dev-dependencies]
 serde_json = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }
+
+# Replaces the global allocator, so it runs alone, without the test harness's threads.
+[[test]]
+name = "memory"
+harness = false
