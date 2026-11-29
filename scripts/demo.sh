@@ -72,11 +72,22 @@ if [[ "$mode" == "--tunnel" ]]; then
     base="$public"
 fi
 
+totp_secret="OB2WE3DJMMWWIZLNN4WW65DQFVXG65BNMEWXGZLDOJSXI"
+totp_uri="otpauth://totp/pixel-factor-demo:demo?secret=$totp_secret&issuer=pixel-factor-demo&algorithm=SHA1&digits=6&period=30"
+
 cat <<EOF
 Log in at:      $base/realms/demo/account/
 Username:       demo
 One-time code:  add this secret to an authenticator app (TOTP, SHA-1, 6 digits, 30 s):
-                OB2WE3DJMMWWIZLNN4WW65DQFVXG65BNMEWXGZLDOJSXI
+                $totp_secret
+EOF
+if command -v qrencode >/dev/null; then
+    echo "                or scan:"
+    qrencode -t ANSIUTF8 -m 2 "$totp_uri"
+else
+    echo "                (install qrencode to get a QR code to scan instead)"
+fi
+cat <<EOF
 The first login asks you to choose a tap sequence, then to repeat it.
 Admin console:  $base/admin/  (admin / $admin_password)
 Stop it with:   make demo-stop
