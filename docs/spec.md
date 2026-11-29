@@ -308,7 +308,7 @@ Not wiped, by decision: fixed-size values on the stack. Rust does not stop the c
 Known limits. The implementation moves these into the threat model.
 
 - The raw request body, held by the HTTP stack and the kernel's socket buffers, is not wiped, and it holds the taps. The service wipes nothing itself: its parsed copies of the taps would add nothing while the body leaks.
-- With a KMS, every HMAC message, including the index encodings and the stretched value, passes through the KMS client and its TLS buffers, which the core cannot wipe. The KMS itself sees those messages; that is the trust placed in it. A `PepperProvider` implementation should wipe any copies it owns, and its documentation says so.
+- With a KMS, every HMAC message, including the index encodings and the stretched value, passes through the KMS client and its TLS buffers, which the core cannot wipe. The KMS itself sees those messages, so it learns the cell indices of all but the last tap; issue #46 proposes salting and hashing each message first. A `PepperProvider` implementation should wipe any copies it owns, and its documentation says so.
 - The development pepper is not wiped. It lives for the whole process, in the environment and in the service's configuration.
 - The Keycloak plugin runs on the JVM, where strings and form parameters cannot be wiped. It holds the taps field for one request only.
 - Swap, core dumps and debugger attachment are the operator's to turn off: no swap, `RLIMIT_CORE` of zero, and no ptrace access to the service. These go into the operator duties in the threat model and in `OPERATIONS.md`. Locking pages in memory needs `unsafe` code, which the core forbids; it is not done.
