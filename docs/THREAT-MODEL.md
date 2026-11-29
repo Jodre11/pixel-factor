@@ -67,7 +67,7 @@ The core cannot enforce these. An integration that skips one loses the protectio
 - **Shoulder surfing and recording.** Anyone who sees the taps learns the sequence, as with a PIN.
 - **Smudge marks** on a touchscreen may hint at tapped points.
 - **A compromised client or device.** Malware that reads the taps reads the secret.
-- **Memory disclosure on the server.** Secrets are not yet zeroised in memory (spec section 19).
+- **Memory disclosure on the server.** Secrets are not yet zeroised in memory. Spec section 19 sets the rules for doing so, and their limits.
 - **Side channels beyond the constant-time comparison** have not been analysed.
 
 ## Reporting

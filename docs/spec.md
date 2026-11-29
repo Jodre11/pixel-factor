@@ -1,6 +1,8 @@
-# Pixel Based Factor Verification: Spec v0.9
+# Pixel Based Factor Verification: Spec v0.10
 
 Status: draft, 2026-11-27. Core library built (v0.1, unaudited).
+
+Changes in v0.10: section 19 sets the rules for secrets in memory: what is wiped, when, and what cannot be. Open questions move to section 20.
 
 Changes in v0.9: the possession factor (passkey or TOTP) comes before the tap step, not after it, so only its holder can record a failed attempt and a stranger cannot use the lockout to keep a user out. A password is never the first step: password and taps are both knowledge factors.
 
@@ -277,10 +279,45 @@ Related prior art, checked 27 November 2026:
 
 This was a targeted lookup, not a formal clearance search.
 
-## 19. Open questions
+## 19. Secrets in memory
+
+Goal: once a call to `enrol` or `verify` returns, the memory it freed holds no value the core derived from the taps: the cell indices and their encodings, the revisit pattern, decrypted offsets and keystreams, the stretched value, or Argon2id's working memory. That covers a later read of freed memory, a heap dump or core file, and swap.
+
+This does not make the taps themselves unrecoverable. They arrive as plain text in the request body, and the HTTP stack frees that body without wiping it (see "Known limits"). What the rules protect is the work the core adds on top. The stretched value, or the Argon2id memory it follows from, would let anyone holding the record test guesses offline without the pepper, which section 2 says a database alone must not allow. Nothing here protects against an attacker who can read memory while a request runs. Against swap and core dumps, the operator's controls (below) carry most of the protection, and these rules are defence in depth.
+
+Secret while a call runs:
+
+- The snapped points and the revisit pattern (which taps return to an earlier point; the record hides this, section 7).
+- The cell indices, and their encoding in every HMAC message and in the Argon2id password, prefixes included.
+- Decrypted offsets and the keystreams that decrypt them.
+- The stretched value and Argon2id's working memory.
+- HMAC state keyed by the pepper.
+
+Not secret: the record, the context, the salt and the verifier. They are stored anyway.
+
+Rules, all in the core:
+
+1. A heap buffer that holds secret bytes is wiped before it is freed, on every path, errors included. The core holds these in `Zeroizing` from the `zeroize` crate.
+2. Such a buffer is allocated at its final size, so it never grows. Growing a `Vec` frees the old buffer unwiped.
+3. The core allocates Argon2id's working memory itself, sized by `Params::block_count()`, and passes it to `hash_password_into_with_memory`; `Zeroizing` wipes it. The allocation is fallible (`try_reserve_exact`), so an oversized `kdf` in a stored record gives `Error::Kdf`, as it does today, rather than aborting. The `argon2` crate's own allocation in `hash_password_into` is freed without wiping, even with its `zeroize` feature. With glibc in the shipped image, a 64 MiB allocation is returned to the kernel anyway, so this rule matters for other allocators and platforms. It is kept so the guarantee, and its test, do not depend on the allocator.
+4. The `zeroize` features of `argon2`, `blake2`, `hmac` and `sha2` are enabled, so their internal state is wiped when dropped. `blake2` is listed as a direct dependency only to enable its feature: `argon2`'s feature does not pass it on.
+5. The record format does not change, and the known-answer test must pass unchanged. The public API changes only by adding `Zeroize` implementations to `Point` and `CellIndex`, so that buffers of them can be wiped.
+
+Not wiped, by decision: fixed-size values on the stack. Rust does not stop the compiler leaving copies in registers or spilled stack slots, so a wipe there cannot be relied on or tested. Every such value is also built into a heap buffer that rule 1 covers.
+
+Known limits. The implementation moves these into the threat model.
+
+- The raw request body, held by the HTTP stack and the kernel's socket buffers, is not wiped, and it holds the taps. The service wipes nothing itself: its parsed copies of the taps would add nothing while the body leaks.
+- With a KMS, every HMAC message, including the index encodings and the stretched value, passes through the KMS client and its TLS buffers, which the core cannot wipe. The KMS itself sees those messages, so it learns the cell indices of all but the last tap; issue #46 proposes salting and hashing each message first. A `PepperProvider` implementation should wipe any copies it owns, and its documentation says so.
+- The development pepper is not wiped. It lives for the whole process, in the environment and in the service's configuration.
+- The Keycloak plugin runs on the JVM, where strings and form parameters cannot be wiped. It holds the taps field for one request only.
+- Swap, core dumps and debugger attachment are the operator's to turn off: no swap, `RLIMIT_CORE` of zero, and no ptrace access to the service. These go into the operator duties in the threat model and in `OPERATIONS.md`. Locking pages in memory needs `unsafe` code, which the core forbids; it is not done.
+
+Tests: `core/tests/memory.rs`, a separate test binary that replaces the global allocator with one that inspects each buffer as it is freed. It needs `unsafe`, which the core's `forbid` does not reach, since integration tests are their own crates. Its reason is written beside it, as for the lints. The binary runs one test at a time (`harness = false`) and checks frees only while a call to `enrol` or `verify` is under way. A pepper provider that records its messages gives the patterns: every prefix encoding of the index list, and the stretched value. Freeing any buffer that contains one of them fails the test, and so does freeing an Argon2id-sized buffer that is not all zeros. Removing any one heap wipe must fail this test. That is checked by hand while the rules are implemented, since mutation testing does not delete statements. The known-answer test checks rule 5, and `make timing` measures the cost of wiping 64 MiB per call.
+
+## 20. Open questions
 
 - Hotspot mitigation beyond image vetting.
 - Which KMS for the first deployment.
 - Pepper rotation helper in the core.
-- Zeroising secrets in memory.
 - Independent security review before any real use.
