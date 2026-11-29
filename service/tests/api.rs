@@ -972,3 +972,76 @@ async fn a_failed_check_gives_the_confirmation_attempt_back() {
     assert_eq!(confirm(&app, "bob", five()).await["confirmed"], true);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[tokio::test]
+async fn records_costlier_than_the_service_are_refused() {
+    let own = KdfParams {
+        m_kib: 64,
+        t: 1,
+        p: 1,
+    };
+    let costlier = [
+        KdfParams { m_kib: 128, ..own },
+        KdfParams { t: 2, ..own },
+        KdfParams { p: 2, ..own },
+    ];
+    let config = config_from(&env()).unwrap();
+    let pepper = pixel_factor_core::StaticPepper::new(1, config.dev_pepper.clone());
+    let points: Vec<_> = [0.1, 0.3, 0.5, 0.7, 0.9]
+        .into_iter()
+        .map(|x| pixel_factor_core::geometry::Point::new(x, 0.3))
+        .collect();
+    let taps = json!([[0.1, 0.3], [0.3, 0.3], [0.5, 0.3], [0.7, 0.3], [0.9, 0.3]]);
+    let record_at = |kdf| {
+        let policy = pixel_factor_core::Policy {
+            kdf,
+            ..pixel_factor_core::Policy::standard(0.75)
+        };
+        pixel_factor_core::enrol(&points, "harbour", &policy, &pepper)
+            .unwrap()
+            .record
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let store = Store::open_in_memory().unwrap();
+    store.put("alice", &record_at(own)).unwrap();
+    for (i, kdf) in costlier.iter().enumerate() {
+        store.put(&format!("bob{i}"), &record_at(*kdf)).unwrap();
+        store
+            .put_pending(&format!("carol{i}"), &record_at(*kdf), now)
+            .unwrap();
+    }
+    let app = router(Arc::new(App::new(&config, store, own).unwrap()));
+
+    // A record at the service's own cost verifies as usual.
+    assert_eq!(
+        verify(&app, "alice", taps.clone()).await,
+        json!({"match": true, "locked": false})
+    );
+    // A costlier one, in any parameter, could only come from tampering or a
+    // lowered service cost: refused before any work.
+    for i in 0..costlier.len() {
+        let (status, answer) = post(
+            &app,
+            "/v1/verify",
+            json!({"user_id": format!("bob{i}"), "taps": taps.clone()}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "bob{i}");
+        assert_eq!(answer, json!({"error": "internal error"}), "bob{i}");
+        // Twice: a refused confirmation gives the pending enrolment back, so
+        // the second is refused the same way rather than finding nothing pending.
+        for _ in 0..2 {
+            let (status, answer) = post(
+                &app,
+                "/v1/enrolments/confirm",
+                json!({"user_id": format!("carol{i}"), "taps": taps.clone()}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "carol{i}");
+            assert_eq!(answer, json!({"error": "internal error"}), "carol{i}");
+        }
+    }
+}

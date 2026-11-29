@@ -64,7 +64,7 @@ The context binds a record to its image id, r, and aspect. Changing any of them 
 
 ## Record (JSON via serde)
 
-`version`, `image_id`, `r`, `aspect`, `kdf {m_kib, t, p}`, `pepper_version`, `salt`, `first_offset`, `enc_offsets` (always 124 bytes: 31 four-byte slots, the encrypted offsets of taps 2 to n followed by random fill), `verifier`. Byte fields are hex strings. `version` is 2; version 1 records, which stored one slot per tap and so revealed the tap count, are rejected as malformed.
+`version`, `image_id`, `r`, `aspect`, `kdf {m_kib, t, p}` (each at most `MAX_KDF`: 1048576, 16 and 16; a record above it is malformed), `pepper_version`, `salt`, `first_offset`, `enc_offsets` (always 124 bytes: 31 four-byte slots, the encrypted offsets of taps 2 to n followed by random fill), `verifier`. Byte fields are hex strings. `version` is 2; version 1 records, which stored one slot per tap and so revealed the tap count, are rejected as malformed.
 
 ## Enrolment rules as implemented
 

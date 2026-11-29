@@ -168,6 +168,23 @@ pub struct KdfParams {
     pub p: u32,
 }
 
+/// The highest Argon2id cost a policy or a record may ask for: 1 GiB of
+/// memory, 16 iterations, parallelism 16. A record names its own cost, so
+/// without a ceiling a tampered record could make `verify` exhaust the
+/// server's memory or run for hours (spec section 19).
+pub const MAX_KDF: KdfParams = KdfParams {
+    m_kib: 1024 * 1024,
+    t: 16,
+    p: 16,
+};
+
+impl KdfParams {
+    /// Whether every parameter is at most its [`MAX_KDF`] value.
+    pub fn within_max(&self) -> bool {
+        self.m_kib <= MAX_KDF.m_kib && self.t <= MAX_KDF.t && self.p <= MAX_KDF.p
+    }
+}
+
 impl Default for KdfParams {
     /// 64 MiB, 3 iterations, parallelism 1.
     fn default() -> Self {
@@ -224,6 +241,9 @@ impl Policy {
         }
         if self.max_taps > MAX_TAPS {
             return Err(Error::InvalidPolicy("at most 32 taps"));
+        }
+        if !self.kdf.within_max() {
+            return Err(Error::InvalidPolicy("kdf above MAX_KDF"));
         }
         Ok(())
     }
@@ -445,6 +465,9 @@ pub fn verify(taps: &[Point], record: &Record, pepper: &dyn PepperProvider) -> R
         return Err(Error::InvalidRecord("geometry or image id"));
     }
     let lattice = Lattice::new(record.r).ok_or(Error::InvalidRecord("r out of range"))?;
+    if !record.kdf.within_max() {
+        return Err(Error::InvalidRecord("kdf above MAX_KDF"));
+    }
 
     // These depend only on the taps and on public fields, never on the
     // enrolled count, so returning early reveals nothing about it.
@@ -562,8 +585,7 @@ fn kdf_error(e: impl std::fmt::Display) -> Error {
 
 /// Argon2id's working memory, wiped on drop. The `argon2` crate frees its own
 /// allocation unwiped, and that memory yields the stretched value (spec
-/// section 19). A refused reservation is an error, but an overcommitting
-/// system grants an oversized one and fails while it is filled (issue #48).
+/// section 19). Its size is bounded by [`MAX_KDF`], checked before this runs.
 fn argon2_memory(params: &Params) -> Result<Zeroizing<Vec<Block>>, Error> {
     let count = params.block_count();
     let mut blocks = Zeroizing::new(Vec::new());

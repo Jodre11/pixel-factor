@@ -14,6 +14,7 @@ The unit of deployment is the container image built by `make image` from the `Do
 - Configuration is entirely environment variables (see [service.md](service.md#configuration)). Supply `PF_API_TOKEN` and the pepper from a secret store, never in the image or a committed file.
 - Stops cleanly on SIGTERM: it finishes requests in flight and exits.
 - Reachable only from the identity system that calls it, on an internal network. It is not meant to face the internet.
+- Memory for `PF_MAX_CONCURRENT` verifications at 64 MiB each. The service refuses a stored record that asks for more Argon2id cost than its own (an `internal error`), so a tampered database cannot raise that.
 - Its memory kept private. The core wipes what it derives from the taps, but the request body, which holds them, is not wiped (spec section 19). On the host: no swap for the container, core dumps off (`ulimit -c 0`, or the runtime's equivalent), and no ptrace access, so no debugger or other process can attach.
 
 To run the image locally with development settings and drive it end to end:
@@ -53,6 +54,7 @@ In the image, logs are JSON, one object per line, on stderr (`PF_LOG_FORMAT=json
 | `verified` | info | `user_id`, `outcome` (`match`, `no_match`, `locked`), `failures`, `locked` | One verification. |
 | `deleted` | info | `user_id` | A user was removed. |
 | `internal error` | error | `error` | A request failed with a 500. The caller saw only "internal error". |
+| `record costlier than the service` | warn | `user_id`, `record_kdf`, `service_kdf` | A stored record asks for more Argon2id cost than the service runs with, so it is refused and that user cannot sign in. Either the database was tampered with, or the service's cost was lowered after the record was written: lowering it locks out every user enrolled at the higher cost until they re-enrol. |
 | `stopped` | info | | Clean shutdown. |
 | `failed to start` | error | `error` | Bad configuration or an unusable database. The process exits non-zero. |
 
