@@ -14,7 +14,7 @@ The unit of deployment is the container image built by `make image` from the `Do
 - Configuration is entirely environment variables (see [service.md](service.md#configuration)). Supply `PF_API_TOKEN` and the pepper from a secret store, never in the image or a committed file.
 - Stops cleanly on SIGTERM: it finishes requests in flight and exits.
 - Reachable only from the identity system that calls it, on an internal network. It is not meant to face the internet.
-- Memory for `PF_MAX_CONCURRENT` verifications at 64 MiB each with the standard settings. A record can name a higher cost, up to 1 GiB each, so someone who can write to the database can make the service use up to `PF_MAX_CONCURRENT` GiB. Keep the database private, or size for that.
+- Memory for `PF_MAX_CONCURRENT` verifications at 64 MiB each. The service refuses a stored record that asks for more Argon2id cost than its own (an `internal error`), so a tampered database cannot raise that.
 - Its memory kept private. The core wipes what it derives from the taps, but the request body, which holds them, is not wiped (spec section 19). On the host: no swap for the container, core dumps off (`ulimit -c 0`, or the runtime's equivalent), and no ptrace access, so no debugger or other process can attach.
 
 To run the image locally with development settings and drive it end to end:
