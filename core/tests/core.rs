@@ -772,7 +772,13 @@ fn kdf_cost_is_bounded() {
         t: u32::MAX,
         p: u32::MAX,
     };
-    for kdf in [over[0], over[1], over[2], huge] {
+    // Cheap to run, so it goes first: if a check is missing, this fails at once
+    // instead of the costly ones below running for minutes.
+    let cheap = KdfParams {
+        t: MAX_KDF.t + 1,
+        ..test_policy().kdf
+    };
+    for kdf in [cheap, over[0], over[1], over[2], huge] {
         let mut r = good.clone();
         r.kdf = kdf;
         assert_eq!(
