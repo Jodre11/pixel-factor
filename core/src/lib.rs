@@ -530,10 +530,10 @@ fn context(image_id: &str, r: f64, aspect: f64) -> Vec<u8> {
     out
 }
 
-/// An empty buffer for secret bytes, wiped on drop. `len` must be the final
+/// An empty buffer for secret bytes, wiped on drop. `parts` must sum to the final
 /// length: growing past it would free an unwiped copy.
-fn secret_buffer(len: usize) -> Zeroizing<Vec<u8>> {
-    Zeroizing::new(Vec::with_capacity(len))
+fn secret_buffer(parts: &[usize]) -> Zeroizing<Vec<u8>> {
+    Zeroizing::new(Vec::with_capacity(parts.iter().sum()))
 }
 
 /// Length of [`push_indices`]'s output for `count` indices.
@@ -565,9 +565,13 @@ fn offset_keystream(
     ctx: &[u8],
     earlier: &[CellIndex],
 ) -> Result<[u8; 4], Error> {
-    let mut msg = secret_buffer(
-        DOMAIN_OFFSET.len() + 1 + salt.len() + ctx.len() + indices_len(earlier.len()),
-    );
+    let mut msg = secret_buffer(&[
+        DOMAIN_OFFSET.len(),
+        1,
+        salt.len(),
+        ctx.len(),
+        indices_len(earlier.len()),
+    ]);
     msg.extend_from_slice(DOMAIN_OFFSET);
     msg.push(0);
     msg.extend_from_slice(salt);
@@ -602,7 +606,7 @@ fn compute_verifier(
     kdf: &KdfParams,
     indices: &[CellIndex],
 ) -> Result<[u8; 32], Error> {
-    let mut password = secret_buffer(DOMAIN_KDF.len() + 1 + ctx.len() + indices_len(indices.len()));
+    let mut password = secret_buffer(&[DOMAIN_KDF.len(), 1, ctx.len(), indices_len(indices.len())]);
     password.extend_from_slice(DOMAIN_KDF);
     password.push(0);
     password.extend_from_slice(ctx);
@@ -615,7 +619,7 @@ fn compute_verifier(
         .hash_password_into_with_memory(&password, salt, &mut stretched, memory.as_mut_slice())
         .map_err(kdf_error)?;
 
-    let mut msg = secret_buffer(DOMAIN_FINAL.len() + 1 + stretched.len());
+    let mut msg = secret_buffer(&[DOMAIN_FINAL.len(), 1, stretched.len()]);
     msg.extend_from_slice(DOMAIN_FINAL);
     msg.push(0);
     msg.extend_from_slice(&stretched);
