@@ -13,7 +13,7 @@ RUN cargo build --release --locked -p pixel-factor-service \
     && cp target/release/pixel-factor-service /out/
 
 # Distroless: libc and CA certificates only, no shell, no package manager.
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 ARG PF_BUILD_COMMIT=unknown
 LABEL org.opencontainers.image.title="pixel-factor-service" \
       org.opencontainers.image.source="https://github.com/Jodre11/pixel-factor" \
