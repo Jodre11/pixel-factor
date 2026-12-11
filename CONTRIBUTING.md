@@ -18,6 +18,8 @@ To see what has been done: `git log`, and the closed pull requests.
 
 A pull request is ready to merge when CI is green and the code owner has approved it. Code owners are listed in `.github/CODEOWNERS`.
 
+Dependabot's routine updates merge themselves once CI is green. Major versions, minor versions of 0.x packages and the crypto crates wait for a person. `.github/workflows/dependabot-auto-merge.yml` has the rule.
+
 ## Quality gates
 
 `make check` is the gate. It covers formatting, Clippy with strict lints, unit and property tests, API docs, dependency policy and shell linting. [AGENTS.md](AGENTS.md) lists each gate and what it catches.
