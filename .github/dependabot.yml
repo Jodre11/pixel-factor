@@ -1,38 +1,61 @@
 version: 2
+
+# Mostly monthly and grouped, to keep the number of pull requests down. Dependabot raises security updates as soon as
+# it knows of a vulnerability, whatever the schedule. .github/workflows/dependabot-auto-merge.yml merges the routine
+# pull requests. Version updates also wait out Dependabot's default three-day cooldown.
+multi-ecosystem-groups:
+  # The plugin's build and the demo's images. Keycloak's version in pom.xml and in compose.yaml must move together, or
+  # make demo-smoke fails.
+  keycloak:
+    schedule:
+      interval: monthly
+  # The browser smoke test: the Playwright image and the playwright Python package must name the same release.
+  browser-smoke:
+    schedule:
+      interval: monthly
+
 updates:
   # Covers fuzz/ too: it shares the workspace's Cargo.lock.
   - package-ecosystem: cargo
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      # Never merged automatically. Keep the list in step with dependabot-auto-merge.yml.
+      crypto:
+        patterns: [argon2, blake2, getrandom, hmac, sha2, subtle, zeroize]
+      routine:
+        patterns: ["*"]
+        exclude-patterns: [argon2, blake2, getrandom, hmac, sha2, subtle, zeroize]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-  # The Dockerfile's base images, which are pinned by digest.
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  # The Dockerfile's base images, which are pinned by digest. Weekly, because their security fixes arrive as ordinary
+  # updates, and an unpatched base image fails the container check on every pull request. Not grouped: the auto-merge
+  # workflow can only recognise a digest refresh on its own.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
-  # The Keycloak plugin's build: Keycloak, test libraries and Maven plugins.
   - package-ecosystem: maven
     directory: /keycloak
-    schedule:
-      interval: weekly
-  # The demo's Keycloak image, pinned by digest. A Keycloak bump here and the keycloak.version bump in the maven
-  # entry above arrive as separate pull requests; make demo-smoke fails each until both carry the same release, so
-  # merge them as one change.
+    patterns: ["*"]
+    multi-ecosystem-group: keycloak
   - package-ecosystem: docker-compose
     directory: /keycloak/demo
-    schedule:
-      interval: weekly
-  # The browser smoke test: the Playwright image and the playwright Python package. They must name the same release;
-  # make demo-smoke fails until both do, so merge the two pull requests as one change.
+    patterns: ["*"]
+    multi-ecosystem-group: keycloak
   - package-ecosystem: docker
     directory: /keycloak/demo/browser
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: browser-smoke
   - package-ecosystem: pip
     directory: /keycloak/demo/browser
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: browser-smoke

@@ -32,7 +32,7 @@ trap cleanup EXIT
 
 # The plugin compiles against one Keycloak version and the demo runs another image; they must be the same release,
 # because the SPIs the plugin uses are internal to Keycloak and may change between releases. Dependabot updates the
-# two in separate pull requests, so this check fails the one that moves first.
+# two in one pull request; this check catches a change to only one.
 built="$(sed -n 's:.*<keycloak.version>\(.*\)</keycloak.version>.*:\1:p' "$root/keycloak/pom.xml")"
 running="$(sed -n 's|.*quay.io/keycloak/keycloak:\([^@]*\)@.*|\1|p' "$compose_file")"
 if [[ -z "$built" || "$built" != "$running" ]]; then

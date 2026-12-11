@@ -1,6 +1,6 @@
 # The browser smoke test's image: Playwright's, which ships the browsers, plus the locked Python package. Built and
 # run by scripts/demo-smoke.sh; never deployed. The image tag and the playwright pin in requirements.in must name the
-# same release, or Playwright cannot find its browsers. Dependabot bumps each separately; merge them as one change.
+# same release, or Playwright cannot find its browsers. Dependabot bumps them in one pull request.
 #
 # Regenerate requirements.txt with: uv pip compile --generate-hashes --universal --python-version 3.12 --no-header \
 #   keycloak/demo/browser/requirements.in -o keycloak/demo/browser/requirements.txt

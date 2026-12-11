@@ -1,0 +1,46 @@
+name: Dependabot auto-merge
+
+# Turns on auto-merge for Dependabot's routine pull requests; GitHub then merges them once the required checks pass.
+# Everything else waits for a person: major versions, minor versions of 0.x packages (which may break), the crypto
+# crates, and anything whose size of change is unknown.
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    name: auto-merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read what is being updated
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Merge when checks pass, if routine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+        run: |
+          # The last case is a refreshed digest of the same image tag, which carries no version.
+          routine=$(jq '
+            ["argon2", "blake2", "getrandom", "hmac", "sha2", "subtle", "zeroize"] as $crypto
+            | length > 0 and all(.[];
+                (.dependencyName | IN($crypto[]) | not) and (
+                  .updateType == "version-update:semver-patch"
+                  or (.updateType == "version-update:semver-minor" and (.newVersion | test("^v?0[.]") | not))
+                  or (.updateType == "" and .prevVersion == "" and (.packageEcosystem | startswith("docker")))
+                ))' <<<"$UPDATES")
+          if [ "$routine" = true ]; then
+            gh pr merge --auto --merge "$PR_URL"
+          else
+            echo "Not routine: leaving this for a person."
+            # A routine pull request may have been updated to something that is not.
+            gh pr merge --disable-auto "$PR_URL" || true
+          fi
