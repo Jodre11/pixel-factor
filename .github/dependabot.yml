@@ -43,6 +43,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The compiler pinned in rust-toolchain.toml. It overrides the Dockerfile's Rust image, so it is checked as often, to
+  # keep the two on the same release.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
   - package-ecosystem: maven
     directory: /keycloak
     patterns: ["*"]
