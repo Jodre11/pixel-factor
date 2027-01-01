@@ -11,7 +11,7 @@ publish = false
 pixel-factor-core = { path = "../core" }
 axum = "0.8.9"
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "io-util", "time"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hex = "0.4"
@@ -23,6 +23,6 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 [dev-dependencies]
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
