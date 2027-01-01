@@ -4,7 +4,7 @@
 #
 # Regenerate requirements.txt with: uv pip compile --generate-hashes --universal --python-version 3.12 --no-header \
 #   keycloak/demo/browser/requirements.in -o keycloak/demo/browser/requirements.txt
-FROM mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
 
 COPY requirements.txt /tmp/requirements.txt
 # The image has no venv support and this is a single-purpose test image, so install into the system Python.
